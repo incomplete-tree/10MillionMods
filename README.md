@@ -1,6 +1,8 @@
 # 10 million mods
 This will be a modloader for the game [10 million pixels](https://store.steampowered.com/app/4738100/10_Million_Pixels/). Currently it can only load custom maps and has various debug features
 
+oh and it also makes pixels dog-shaped when you break them
+
 ## Getting started
 Both steps download the latest release, so you never need to edit a version number.
 ### Windows
