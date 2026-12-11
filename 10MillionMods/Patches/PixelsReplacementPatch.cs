@@ -1,3 +1,5 @@
+using System.IO;
+using BepInEx;
 using HarmonyLib;
 using UnityEngine;
 
@@ -9,10 +11,16 @@ public class PixelsReplacementPatch
     [HarmonyPatch(typeof(WorldManager), "BuildTreasureMask")]
     private static void WorldManager_BuildTreasureMask(WorldManager __instance)
     {
-        Plugin.Logger.LogInfo("I'm going to try to replace the map with custom one rn");
+        var mapPath = Path.Combine(Paths.GameRootPath, "map.png");
+        if (!File.Exists(mapPath))
+        {
+            Plugin.Logger.LogWarning($"{mapPath} not found, keeping the original map.");
+            return;
+        }
+        Plugin.Logger.LogInfo($"Replacing the map with custom one rn...");
         var treasuresField = AccessTools.Field(typeof(WorldManager), "treasures");
         var treasures = (Texture2D[]) treasuresField.GetValue(__instance);
-        var newTreasureTexture = AssetLoader.LoadImage("Z:/home/jouke/Downloads/obama.png");
+        var newTreasureTexture = AssetLoader.LoadImage(mapPath);
         treasures[0] = newTreasureTexture;
     }
 }
