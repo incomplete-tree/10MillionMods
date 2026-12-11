@@ -11,6 +11,8 @@ public class PixelsReplacementPatch
     [HarmonyPatch(typeof(WorldManager), "BuildTreasureMask")]
     private static void WorldManager_BuildTreasureMask(WorldManager __instance)
     {
+        if (!Plugin.CustomMap) return;
+
         var mapPath = Path.Combine(Paths.GameRootPath, "map.png");
         if (!File.Exists(mapPath))
         {
