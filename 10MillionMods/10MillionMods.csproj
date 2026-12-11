@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net35</TargetFramework>
+        <TargetFramework>net472</TargetFramework>
         <AssemblyName>_10MillionMods</AssemblyName>
         <Product>10 Million Mods</Product>
         <Version>1.0.0</Version>
@@ -19,13 +19,18 @@
         <PackageReference Include="BepInEx.Analyzers" Version="1.*" PrivateAssets="all"/>
         <PackageReference Include="BepInEx.Core" Version="5.*"/>
         <PackageReference Include="BepInEx.PluginInfoProps" Version="2.*"/>
-        <PackageReference Include="UnityEngine.Modules" Version="5.6.0" IncludeAssets="compile"/>
+        <PackageReference Include="UnityEngine.Modules" Version="6000.0.23" IncludeAssets="compile"/>
+        <PackageReference Include="HarmonyX" Version="2.10.2" PrivateAssets="all" />
+        <Reference Include="Assembly-CSharp">
+            <HintPath>/home/jouke/.local/share/Steam/steamapps/common/10 Million Pixels/10 Million Pixels_Data/Managed/Assembly-CSharp.dll</HintPath>
+        </Reference>
     </ItemGroup>
 
     <ItemGroup Condition="'$(TargetFramework.TrimEnd(`0123456789`))' == 'net'">
         <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.2" PrivateAssets="all"/>
     </ItemGroup>
     <Target Name="StartModdedPixels" AfterTargets="Build">
+        <Exec Command="pkill -f '[1]0 Million Pixels.exe'" IgnoreExitCode="true" />
         <!-- copy files to steam, uses hardcoded paths for now. -->
         <Exec Condition="'$(ConfigurationName)' != 'Release'" Command="cp $(TargetPath) '/home/jouke/.local/share/Steam/steamapps/common/10 Million Pixels/BepInEx/plugins/'" />
         <!-- start game -->
