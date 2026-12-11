@@ -13,7 +13,7 @@ public class PixelsReplacementPatch
     {
         if (!Plugin.CustomMap) return;
 
-        var mapPath = Path.Combine(Paths.GameRootPath, "map.png");
+        var mapPath = Plugin.MapPath();
         if (!File.Exists(mapPath))
         {
             Plugin.Logger.LogWarning($"{mapPath} not found, keeping the original map.");

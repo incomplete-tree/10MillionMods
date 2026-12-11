@@ -21,8 +21,17 @@
         <PackageReference Include="BepInEx.PluginInfoProps" Version="2.*"/>
         <PackageReference Include="UnityEngine.Modules" Version="6000.0.23" IncludeAssets="compile"/>
         <PackageReference Include="HarmonyX" Version="2.10.2" PrivateAssets="all" />
+        <Reference Include="Unity.TextMeshPro">
+            <HintPath>/home/jouke/.local/share/Steam/steamapps/common/10 Million Pixels/10 Million Pixels_Data/Managed/Unity.TextMeshPro.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="UnityEngine.UI">
+            <HintPath>/home/jouke/.local/share/Steam/steamapps/common/10 Million Pixels/10 Million Pixels_Data/Managed/UnityEngine.UI.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
         <Reference Include="Assembly-CSharp">
             <HintPath>/home/jouke/.local/share/Steam/steamapps/common/10 Million Pixels/10 Million Pixels_Data/Managed/Assembly-CSharp.dll</HintPath>
+            <Private>false</Private>
         </Reference>
     </ItemGroup>
 
