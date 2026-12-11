@@ -27,9 +27,8 @@ curl -L "https://github.com/incomplete-tree/10MillionMods/releases/latest/downlo
 ```
 
 ## Usage
-1. Place a custom map file at `{game root}/map.png`. On Windows this is `C:\Program Files (x86)\Steam\steamapps\common\10 Million Pixels\map.png`.
-2. Start the game
-3. Toggle infinite pixels, skills, silver pixels, or loading the custom map from the main menu.
+1. Start the game
+2. Toggle infinite pixels, skills, silver pixels, and what map to load from the mods menu.
 4. Enter the game on a new save file, it will have the custom map.
 5. Use Z to speed up all balls by 200x in order to help with debugging.
 
