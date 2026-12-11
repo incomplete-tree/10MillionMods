@@ -14,13 +14,14 @@ public class ModsMenu : MonoBehaviour
     private GameObject _panel;
     private GameObject _buttonTemplate;
     private Transform _rowsParent;
-    private bool _built;
+    private MainMenuManager _builtFor;
 
     private void Update()
     {
         if (_panel && _panel.activeSelf && Input.GetKeyDown(KeyCode.Escape)) Close();
-        if (_built || !MainMenuManager.Instance) return;
-        _built = true;
+        var menu = MainMenuManager.Instance;
+        if (!menu || menu == _builtFor) return;
+        _builtFor = menu;
         Build();
     }
 
