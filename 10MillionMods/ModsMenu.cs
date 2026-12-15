@@ -1,7 +1,7 @@
 using System;
+using System.Collections;
 using System.IO;
-using System.Linq;
-using System.Runtime.InteropServices;
+using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -11,87 +11,267 @@ namespace _10MillionMods;
 
 public class ModsMenu : MonoBehaviour
 {
-    private GameObject _panel;
-    private GameObject _buttonTemplate;
-    private Transform _rowsParent;
-    private MainMenuManager _builtFor;
+    private const float MainMenuButtonStep = 40f;
+    private const float PauseMenuButtonStep = 41f;
+
+    private const float RowWidthFactor = 1.67f;
+
+    private const int FirstRowOffset = 2;
+
+    private const int FramesUntilScaleDoesntChangeAnymore = 5;
+
+    private const string MapDialogTitle = "Choose map image";
+    private const string MapDialogFilter = "PNG image\0*.png\0\0";
+
+    private class Section
+    {
+        public GameObject Panel;
+        public GameObject Template;
+        public Transform Rows;
+        public GameObject[] HiddenWhileOpen;
+        public float Step;
+        public bool IsPause;
+    }
+
+    private static bool _confirmMineAll;
+
+    private Section _mainSection;
+    private Section _pauseSection;
+
+    private MainMenuManager _mainBuiltFor;
+    private PauseManager _pauseBuiltFor;
 
     private void Update()
     {
-        if (_panel && _panel.activeSelf && Input.GetKeyDown(KeyCode.Escape)) Close();
-        var menu = MainMenuManager.Instance;
-        if (!menu || menu == _builtFor) return;
-        _builtFor = menu;
-        Build();
+        CloseOnEscape(_mainSection);
+        CloseOnEscape(_pauseSection);
+
+        var mainMenu = MainMenuManager.Instance;
+        if (mainMenu && mainMenu != _mainBuiltFor)
+        {
+            _mainBuiltFor = mainMenu;
+            _mainSection = BuildMainMenuSection(mainMenu);
+        }
+
+        var pauseMenu = PauseManager.Instance;
+        if (pauseMenu && pauseMenu != _pauseBuiltFor)
+        {
+            _pauseBuiltFor = pauseMenu;
+            _pauseSection = BuildPauseMenuSection(pauseMenu);
+        }
     }
 
-    // ReSharper disable Unity.PerformanceAnalysis
-    private void Build()
+    private static void CloseOnEscape(Section section)
     {
-        var buttons = MainMenuManager.Instance.mainMenuCanvas.transform.Find("- Main Menu -/Menu Buttons");
-        var settingsButton = buttons.Find("Settings Button");
-        _buttonTemplate = settingsButton.gameObject;
-        foreach (var name in new[] {"Credits Button", "Quit Button"})
+        if (section != null && section.Panel && section.Panel.activeSelf && Input.GetKeyDown(KeyCode.Escape))
         {
-            ((RectTransform) buttons.Find(name)).anchoredPosition += Vector2.down * 40;
+            Show(section, false);
         }
-        var modsButton = MakeButton(settingsButton.gameObject, buttons, "Mods", Open);
-        ((RectTransform) modsButton.transform).anchoredPosition += Vector2.down * 40;
+    }
 
-        _panel = Instantiate(MainMenuManager.Instance.settingsMenu, MainMenuManager.Instance.settingsMenu.transform.parent);
-        _panel.name = "Mods Menu";
+    private Section BuildMainMenuSection(MainMenuManager menu)
+    {
+        var buttons = menu.mainMenuCanvas.transform.Find("- Main Menu -/Menu Buttons");
+        return Build(
+            buttons,
+            menu.settingsMenu,
+            MainMenuButtonStep,
+            new[] { menu.title, menu.mainMenu, menu.versionNumber },
+            false,
+            "Credits Button",
+            "Quit Button");
+    }
 
-        foreach (var script in _panel.GetComponents<MonoBehaviour>())
+    private Section BuildPauseMenuSection(PauseManager menu)
+    {
+        var buttons = GetPrivateField<GameObject>(menu, "pauseMenuButtons");
+        var settings = GetPrivateField<GameObject>(menu, "settingsMenu");
+        return Build(
+            buttons.transform,
+            settings,
+            PauseMenuButtonStep,
+            new[] { buttons },
+            true,
+            "Save Button (1)",
+            "Quit Save Button");
+    }
+
+    private static T GetPrivateField<T>(object instance, string name)
+    {
+        return (T) AccessTools.Field(instance.GetType(), name).GetValue(instance);
+    }
+
+    /// <summary>
+    /// Adds a "Mods" button below the game's Settings button (pushing the buttons below it down)
+    /// and a Mods panel that is a copy of the game's settings menu.
+    /// </summary>
+    private Section Build(
+        Transform buttons,
+        GameObject settingsMenu,
+        float step,
+        GameObject[] hiddenWhileOpen,
+        bool isPause,
+        params string[] buttonsToPushDown)
+    {
+        var section = new Section
         {
-            if (!(script is GraphicRaycaster)) Destroy(script);
-        }
-        foreach (Transform child in _panel.transform)
+            Template = buttons.Find("Settings Button").gameObject,
+            HiddenWhileOpen = hiddenWhileOpen,
+            Step = step,
+            IsPause = isPause,
+        };
+
+        foreach (var buttonName in buttonsToPushDown)
         {
-            var name = child.name.Trim('"');
-            if (name == "Settings") SetText(child.gameObject, "Mods");
-            else if (name == "Back Button") SetOnClick(child.GetComponent<Button>(), Close);
-            else if (name != "Dark Shade") Destroy(child.gameObject);
+            ((RectTransform) buttons.Find(buttonName)).anchoredPosition += Vector2.down * step;
         }
 
+        var modsButton = MakeButton(section.Template, buttons, "Mods", () => Show(section, true));
+        ((RectTransform) modsButton.transform).anchoredPosition += Vector2.down * step;
+        StartCoroutine(MatchScale(modsButton, section.Template));
+
+        section.Panel = CreatePanel(settingsMenu, section);
+        section.Rows = CreateRowsContainer(section.Panel.transform);
+        AddRows(section);
+        return section;
+    }
+
+    private static GameObject CreatePanel(GameObject settingsMenu, Section section)
+    {
+        var panel = Instantiate(settingsMenu, settingsMenu.transform.parent);
+        panel.name = "Mods Menu";
+
+        foreach (var script in panel.GetComponents<MonoBehaviour>())
+        {
+            // The panel's own canvas needs its raycaster to receive clicks.
+            if (!(script is GraphicRaycaster))
+            {
+                Destroy(script);
+            }
+        }
+
+        // Keep only the title, the back button and the dark backdrop.
+        foreach (Transform child in panel.transform)
+        {
+            // Some objects are literally named with quotes, e.g. "Settings".
+            var childName = child.name.Trim('"');
+            if (childName == "Settings")
+            {
+                SetText(child.gameObject, "Mods");
+            }
+            else if (childName == "Back Button")
+            {
+                SetOnClick(child.GetComponent<Button>(), () => Show(section, false));
+            }
+            else if (childName != "Dark Shade")
+            {
+                Destroy(child.gameObject);
+            }
+        }
+
+        return panel;
+    }
+
+    private static Transform CreateRowsContainer(Transform panel)
+    {
         var rows = new GameObject("Rows", typeof(RectTransform)).GetComponent<RectTransform>();
-        rows.SetParent(_panel.transform, false);
-        _rowsParent = rows;
-
-        AddRow(0, () => "Infinite skills: " + OnOff(Plugin.InfiniteSkills), () => Plugin.InfiniteSkills ^= true);
-        AddRow(1, () => "Infinite pixels: " + OnOff(Plugin.InfinitePixels), () => Plugin.InfinitePixels ^= true);
-        AddRow(2, () => "Infinite silver pixels: " + OnOff(Plugin.InfiniteSilver), () => Plugin.InfiniteSilver ^= true);
-        AddRow(3, () => "Custom map: " + OnOff(Plugin.CustomMap), () => Plugin.CustomMap ^= true);
-        AddRow(4, () => "Map file: " + Path.GetFileName(Plugin.MapPath()) + " (browse)", Browse);
-        AddRow(5, () => "Dog mode: " + OnOff(Plugin.DogMode), () => Plugin.DogMode ^= true);
-        AddRow(6, () => "Back", Close);
+        rows.SetParent(panel, false);
+        return rows;
     }
 
-    private void AddRow(int index, Func<string> label, Action click)
+    private void AddRows(Section section)
     {
-        var button = MakeButton(_buttonTemplate, _rowsParent, label(), null);
-        ((RectTransform) button.transform).sizeDelta = new Vector2(300, 37);
+        AddToggleRow(section, "Infinite skills", () => Plugin.InfiniteSkills, () => Plugin.InfiniteSkills ^= true);
+        AddToggleRow(section, "Infinite pixels", () => Plugin.InfinitePixels, () => Plugin.InfinitePixels ^= true);
+        AddToggleRow(section, "Infinite silver pixels", () => Plugin.InfiniteSilver, () => Plugin.InfiniteSilver ^= true);
+        AddToggleRow(section, "Custom map", () => Plugin.CustomMap, () => Plugin.CustomMap ^= true);
+        AddRow(section, () => $"Map file: {Path.GetFileName(Plugin.MapPath())} (browse)", BrowseForMap);
+        AddToggleRow(section, "Always pierce", () => Plugin.AlwaysPierce, () => Plugin.AlwaysPierce ^= true);
+        AddToggleRow(section, "Dog mode", () => Plugin.DogMode, () => Plugin.DogMode ^= true);
+        if (section.IsPause)
+        {
+            AddRow(section, () => _confirmMineAll ? "Sure? Click to confirm" : "Mine all pixels", () =>
+            {
+                Plugin.Logger.LogInfo($"Mine all clicked, confirm pending: {_confirmMineAll}");
+                if (!_confirmMineAll)
+                {
+                    _confirmMineAll = true;
+                    return;
+                }
+
+                _confirmMineAll = false;
+                MineAllPixels();
+            });
+        }
+
+        AddRow(section, () => "Back", () => Show(section, false));
+    }
+
+    private static void AddToggleRow(Section section, string name, Func<bool> isOn, Action toggle)
+    {
+        AddRow(section, () => $"{name}: {(isOn() ? "ON" : "OFF")}", toggle);
+    }
+
+    private static void AddRow(Section section, Func<string> label, Action onClick)
+    {
+        var button = MakeButton(section.Template, section.Rows, label(), null);
+
+        // The Rows container already carries the template's on-screen scale.
+        button.transform.localScale = Vector3.one;
+
+        var templateSize = ((RectTransform) section.Template.transform).sizeDelta;
+        ((RectTransform) button.transform).sizeDelta = new Vector2(templateSize.x * RowWidthFactor, templateSize.y);
+
         SetOnClick(button.GetComponent<Button>(), () =>
         {
-            click();
+            onClick();
             SetText(button, label());
         });
     }
 
-    private static GameObject MakeButton(GameObject template, Transform parent, string text, UnityAction click)
+    /// <summary>
+    /// After leaving a save the game plays its intro animation on the menu buttons, so the Settings button is still
+    /// at scale 0 when we copy it. Wait until its scale has settled, then give the copy the same scale.
+    /// </summary>
+    private static IEnumerator MatchScale(GameObject copy, GameObject original)
+    {
+        var lastScale = -1f;
+        var stableFrames = 0;
+        while (copy && original && stableFrames < FramesUntilScaleDoesntChangeAnymore)
+        {
+            var scale = original.transform.localScale.x;
+            var isSettled = scale > 0 && Mathf.Approximately(scale, lastScale);
+            stableFrames = isSettled ? stableFrames + 1 : 0;
+            lastScale = scale;
+            yield return null;
+        }
+
+        if (copy && original)
+        {
+            copy.transform.localScale = original.transform.localScale;
+        }
+    }
+
+    private static GameObject MakeButton(GameObject template, Transform parent, string text, UnityAction onClick)
     {
         var copy = Instantiate(template, parent);
         SetText(copy, text);
-        SetOnClick(copy.GetComponent<Button>(), click);
+        SetOnClick(copy.GetComponent<Button>(), onClick);
         return copy;
     }
 
-    private static void SetOnClick(Button button, UnityAction click)
+    private static void SetOnClick(Button button, UnityAction onClick)
     {
+        // Disable the listeners copied from the template button.
         for (var i = 0; i < button.onClick.GetPersistentEventCount(); i++)
         {
             button.onClick.SetPersistentListenerState(i, UnityEventCallState.Off);
         }
-        if (click != null) button.onClick.AddListener(click);
+
+        if (onClick != null)
+        {
+            button.onClick.AddListener(onClick);
+        }
     }
 
     private static void SetText(GameObject parent, string text)
@@ -99,87 +279,83 @@ public class ModsMenu : MonoBehaviour
         var label = parent.GetComponentInChildren<TMP_Text>();
         if (label == null)
         {
-            parent.GetComponentInChildren<Text>().text = text; 
+            parent.GetComponentInChildren<Text>().text = text;
             return;
         }
+
         foreach (var script in label.GetComponents<MonoBehaviour>())
         {
-            if (!(script is TMP_Text)) Destroy(script); // the game's localisation script would overwrite our text
+            // The game's localisation script would overwrite our text.
+            if (!(script is TMP_Text))
+            {
+                Destroy(script);
+            }
         }
+
         label.text = text;
     }
 
-    private static string OnOff(bool value) => value ? "ON" : "OFF";
-
-    private void Open() => Show(true);
-
-    private void Close() => Show(false);
-
-    private void Show(bool open)
+    private static void MineAllPixels()
     {
-        MainMenuManager.Instance.title.SetActive(!open);
-        MainMenuManager.Instance.mainMenu.SetActive(!open);
-        MainMenuManager.Instance.versionNumber.SetActive(!open);
-        _panel.SetActive(open);
-        if (open) LayoutRows();
+        var world = WorldManager.Instance;
+        if (!world || world.worldTiles == null) return;
+
+        var size = world.worldSize;
+        var count = 0;
+        for (var x = 0; x < size; x++)
+        {
+            for (var y = 0; y < size; y++)
+            {
+                var type = world.worldTiles[x, y].type;
+                // 0 = empty, 1000 = indestructible (white).
+                if (type == 0 || type == 1000) continue;
+                world.BreakTile(x, y);
+                count++;
+            }
+        }
+
+        Plugin.Logger.LogInfo($"Mined {count} pixels");
     }
 
-    private void LayoutRows()
+    private static void Show(Section section, bool open)
     {
-        var scale = _buttonTemplate.transform.lossyScale / _panel.transform.lossyScale.x;
-        _rowsParent.localScale = new Vector3(scale.x, scale.y, 1);
-        for (var i = 0; i < _rowsParent.childCount; i++)
+        // Reset any pending confirmation when the panel is opened or closed.
+        _confirmMineAll = false;
+
+        foreach (var hidden in section.HiddenWhileOpen)
         {
-            ((RectTransform) _rowsParent.GetChild(i)).anchoredPosition = new Vector2(0, 80 - i * 40); // 40 apart: the same spacing as the main menu buttons
+            hidden.SetActive(!open);
+        }
+
+        section.Panel.SetActive(open);
+        if (open)
+        {
+            LayoutRows(section);
+        }
+    }
+    private static void LayoutRows(Section section)
+    {
+        var scale = section.Template.transform.lossyScale / section.Panel.transform.lossyScale.x;
+        section.Rows.localScale = new Vector3(scale.x, scale.y, 1);
+
+        var spacing = section.Step / section.Template.transform.localScale.y;
+        for (var i = 0; i < section.Rows.childCount; i++)
+        {
+            var row = (RectTransform) section.Rows.GetChild(i);
+            row.anchoredPosition = new Vector2(0, (FirstRowOffset - i) * spacing);
         }
     }
 
-    private void Browse()
+    private static void BrowseForMap()
     {
-        var file = Marshal.AllocHGlobal(2048); // 1024 chars
-        var filter = Marshal.StringToHGlobalUni("PNG image\0*.png\0\0");
-        var title = Marshal.StringToHGlobalUni("Choose map image");
-        for (var i = 0; i < 2048; i++) Marshal.WriteByte(file, i, 0);
-        var ofn = new OpenFileName
+        var path = NativeFileDialog.Open(MapDialogTitle, MapDialogFilter, out var errorCode);
+        if (path != null)
         {
-            structSize = Marshal.SizeOf(typeof(OpenFileName)),
-            owner = GetActiveWindow(),
-            filter = filter,
-            file = file,
-            maxFile = 1024,
-            title = title,
-            flags = 0x1000 | 0x800 | 0x8, // file must exist, path must exist, keep working directory
-        };
-        if (GetOpenFileName(ref ofn)) Plugin.MapPathSetting.Value = Marshal.PtrToStringUni(file);
-        else Plugin.Logger.LogInfo($"File dialog closed, error code {CommDlgExtendedError()}");
-        Marshal.FreeHGlobal(file);
-        Marshal.FreeHGlobal(filter);
-        Marshal.FreeHGlobal(title);
-    }
-
-    [DllImport("comdlg32.dll", CharSet = CharSet.Unicode)]
-    private static extern bool GetOpenFileName(ref OpenFileName ofn);
-
-    [DllImport("comdlg32.dll")]
-    private static extern int CommDlgExtendedError();
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr GetActiveWindow();
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct OpenFileName
-    {
-        public int structSize;
-        public IntPtr owner, instance, filter, customFilter;
-        public int maxCustomFilter, filterIndex;
-        public IntPtr file;
-        public int maxFile;
-        public IntPtr fileTitle;
-        public int maxFileTitle;
-        public IntPtr initialDir, title;
-        public int flags;
-        public short fileOffset, fileExtension;
-        public IntPtr defExt, customData, hook, templateName, reserved;
-        public int reserved2, flagsEx;
+            Plugin.MapPathSetting.Value = path;
+        }
+        else
+        {
+            Plugin.Logger.LogInfo($"File dialog closed, error code {errorCode}");
+        }
     }
 }

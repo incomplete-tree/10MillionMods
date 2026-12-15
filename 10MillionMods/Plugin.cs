@@ -13,7 +13,7 @@ public class Plugin : BaseUnityPlugin
     internal static new ManualLogSource Logger;
     internal static ConfigEntry<KeyCode> SpeedBoostKey;
 
-    internal static bool InfiniteSkills = true, InfinitePixels = true, InfiniteSilver = true, CustomMap = true, DogMode = false;
+    internal static bool InfiniteSkills = true, InfinitePixels = true, InfiniteSilver = true, CustomMap = true, DogMode = false, AlwaysPierce = true;
 
     internal static ConfigEntry<string> MapPathSetting;
 

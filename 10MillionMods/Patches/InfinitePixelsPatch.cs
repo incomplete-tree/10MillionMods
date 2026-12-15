@@ -1,4 +1,6 @@
+using System;
 using HarmonyLib;
+using UnityEngine;
 
 namespace _10MillionMods.Patches;
 
@@ -29,5 +31,14 @@ public class InfinitePixelsPatch
     {
         if (!Plugin.InfiniteSilver) return;
         GoldenTreeManager.silverPoints = 1000;
+    }
+    
+    [HarmonyPatch(typeof(PhysicsAgent), nameof(PhysicsAgent.OnGridTileHit))]
+    [HarmonyPostfix]
+    private static void AlwaysPierceOnGrid(ref PhysicsAgent.TileHitResult __result, int x, int y)
+    {
+        if (!Plugin.AlwaysPierce || __result != PhysicsAgent.TileHitResult.Bounce) return;
+        if (WorldManager.Instance.worldTiles[x, y].type == 1000) return;
+        __result = PhysicsAgent.TileHitResult.PassThrough;
     }
 }
