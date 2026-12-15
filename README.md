@@ -26,6 +26,16 @@ mkdir -p "$GAME/BepInEx/plugins"
 curl -L "https://github.com/incomplete-tree/10MillionMods/releases/latest/download/_10MillionMods.dll" -o "$GAME/BepInEx/plugins/_10MillionMods.dll"
 ```
 
+## Updating
+### Windows
+```pwsh
+Invoke-WebRequest "https://github.com/incomplete-tree/10MillionMods/releases/latest/download/_10MillionMods.dll" -OutFile "C:\Program Files (x86)\Steam\steamapps\common\10 Million Pixels\BepInEx\plugins\_10MillionMods.dll"
+```
+### Linux
+```shell
+curl -L "https://github.com/incomplete-tree/10MillionMods/releases/latest/download/_10MillionMods.dll" -o "$HOME/.local/share/Steam/steamapps/common/10 Million Pixels/BepInEx/plugins/_10MillionMods.dll"
+```
+
 ## Usage
 1. Start the game
 2. Toggle infinite pixels, skills, silver pixels, and what map to load from the mods menu.
