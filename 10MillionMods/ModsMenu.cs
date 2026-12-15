@@ -63,7 +63,8 @@ public class ModsMenu : MonoBehaviour
         AddRow(3, () => "Custom map: " + OnOff(Plugin.CustomMap), () => Plugin.CustomMap ^= true);
         AddRow(4, () => "Map file: " + Path.GetFileName(Plugin.MapPath()) + " (browse)", Browse);
         AddRow(5, () => "Dog mode: " + OnOff(Plugin.DogMode), () => Plugin.DogMode ^= true);
-        AddRow(6, () => "Back", Close);
+        AddRow(6, () => "Seed:      ", () => { }); // the text field is drawn over this row in OnGUI
+        AddRow(7, () => "Back", Close);
     }
 
     private void AddRow(int index, Func<string> label, Action click)
@@ -110,6 +111,19 @@ public class ModsMenu : MonoBehaviour
     }
 
     private static string OnOff(bool value) => value ? "ON" : "OFF";
+
+    private void OnGUI()
+    {
+        if (!_panel || !_panel.activeSelf || _rowsParent.childCount < 7) return;
+        var corners = new Vector3[4];
+        ((RectTransform) _rowsParent.GetChild(6)).GetWorldCorners(corners);
+        var left = corners[0].x;
+        var right = corners[2].x;
+        var rect = new Rect(left + (right - left) * 0.62f, Screen.height - corners[1].y + 4, (right - left) * 0.36f, corners[1].y - corners[0].y - 8);
+        GUI.skin.textField.fontSize = Mathf.Max(12, (int) (rect.height * 0.55f));
+        GUI.skin.textField.alignment = TextAnchor.MiddleCenter;
+        Plugin.SeedSetting.Value = GUI.TextField(rect, Plugin.SeedSetting.Value, 32);
+    }
 
     private void Open() => Show(true);
 
