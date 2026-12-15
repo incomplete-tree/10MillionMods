@@ -207,6 +207,29 @@ public class ModsMenu : MonoBehaviour
         AddRow(section, () => "Back", () => Show(section, false));
     }
 
+    private static string _seedText;
+
+    private static bool IsOpen(Section section) => section != null && section.Panel && section.Panel.activeSelf;
+
+    // Small seed box in the top left corner, drawn with IMGUI. Only shown while the Mods panel is open.
+    private void OnGUI()
+    {
+        if (!IsOpen(_mainSection) && !IsOpen(_pauseSection)) return;
+
+        _seedText ??= Plugin.SeedSetting.Value == 0 ? "" : Plugin.SeedSetting.Value.ToString();
+
+        GUI.Label(new Rect(10, 8, 260, 20), "World seed (empty = random)");
+        var typed = GUI.TextField(new Rect(10, 28, 260, 22), _seedText, 10);
+        var digits = new System.Text.StringBuilder();
+        foreach (var c in typed)
+        {
+            if (char.IsDigit(c) || (c == '-' && digits.Length == 0)) digits.Append(c);
+        }
+
+        _seedText = digits.ToString();
+        Plugin.SeedSetting.Value = int.TryParse(_seedText, out var seed) ? seed : 0;
+    }
+
     private static void AddToggleRow(Section section, string name, Func<bool> isOn, Action toggle)
     {
         AddRow(section, () => $"{name}: {(isOn() ? "ON" : "OFF")}", toggle);
